@@ -39,6 +39,8 @@ git push -u origin feat/entrega-topicos-especiais
 
 Se houver conflito (o GitHub pode ter mudado desde o ZIP), revise, resolva os arquivos e execute `git add <arquivos>` + `git am --continue`; se não for possível, use `git am --abort` e peça revisão. Abra PR para a main, revise e obtenha aprovação da equipe. Alternativamente publique a branch para demonstração antes de mesclar. Esse processo mantém o histórico original do GitHub.
 
+A base JSON de viagens foi omitida inclusive do histórico reconstruído desta entrega. Se o GitHub original ainda rastrear `backend/static/data/viagens.json`, mantenha uma cópia de segurança privada, e esteja ciente de que a API nova não usa esse arquivo. Para parar de rastrear sem apagar sua cópia local: `git rm --cached backend/static/data/viagens.json`, depois faça um commit `fix(data): remove base JSON legada do versionamento`. Isso não remove o histórico antigo do GitHub; não reescreva o histórico da equipe sem combinar.
+
 **Se vocês criarem um repositório vazio** exclusivamente para a demonstração, podem usar o projeto entregue com `.git`, adicionar a URL correta com `git remote add origin <URL>` e fazer `git push -u origin main`. Não faça isso em repositório existente sem integração.
 
 ## 3. Crie o banco PostgreSQL

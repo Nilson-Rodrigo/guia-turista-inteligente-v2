@@ -126,4 +126,4 @@ npm run build
 
 ## Git
 
-Este ZIP foi fornecido sem a pasta `.git`. A entrega inclui um histórico reconstruído com baseline e commits incrementais Conventional Commits (`docs`, `feat`, `fix`, `test`, `build`). Para manter o histórico real da equipe, use os patches de implementação fornecidos no ZIP externo conforme [instruções de integração](docs/DEPLOY_GUARACLOUD.md). Não force push sobre a main.
+Este ZIP foi fornecido sem a pasta `.git`. O arquivo JSON legado foi omitido também do histórico reconstruído (a entrada original permanece intacta). A entrega inclui um histórico reconstruído com baseline e commits incrementais Conventional Commits (`docs`, `feat`, `fix`, `test`, `build`). Para manter o histórico real da equipe, use os patches de implementação fornecidos no ZIP externo conforme [instruções de integração](docs/DEPLOY_GUARACLOUD.md). Não force push sobre a main.
