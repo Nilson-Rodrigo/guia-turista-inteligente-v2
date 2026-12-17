@@ -9,3 +9,5 @@
 **/htmlcov
 **/.coverage
 backend/static/data/viagens.json
+backend/tests
+backend/requirements-dev.txt
