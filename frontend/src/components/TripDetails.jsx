@@ -2,6 +2,8 @@ import { ArrowRight, CalendarDays, CarFront, Clock3, CloudSun, Download, Fuel, M
 import MapaRota from "./MapaRota";
 import { TripChallenges } from "./Passport";
 import { minutesLabel } from "../services/travel";
+import ReactMarkdown from "react-markdown";
+import { Children } from "react";
 
 const money = n => Number(n).toLocaleString("pt-BR", { style:"currency", currency:"BRL" });
 
@@ -40,7 +42,45 @@ export default function TripDetails({ trip, mapa, cost, routes, routeIndex, onRo
       </section>
     </div>
     <section className="panel guide-section"><div className="guide-heading"><span className="guide-icon"><Sparkles size={27}/></span><div><h2>Guia inteligente para sua viagem</h2><p>Receba sugestões conforme o destino, os dias de estadia e o seu perfil.</p></div><button className="primary-button" disabled={guideLoading} onClick={onGuide}>{guideLoading ? <><span className="spinner"/> Gerando…</> : <>Gerar guia com IA <Sparkles size={17}/></>}</button></div>
-      <article className="guide-panel" aria-live="polite">{guia}</article><p className="disclaimer">Conteúdo gerado por IA quando configurada. Confira as informações locais antes da viagem.</p>
+      <article className="guide-panel" aria-live="polite">
+  <ReactMarkdown
+    skipHtml
+    disallowedElements={["img"]}
+    components={{
+      a: ({ href, children }) => {
+        const nome = Children.toArray(children)
+          .filter(item => typeof item === "string")
+          .join("")
+          .trim();
+
+        if (href !== "mapa" || !nome) {
+          return <span>{children}</span>;
+        }
+
+        const local = `${nome}, ${trip.destino}, Brasil`;
+
+        const url =
+          "https://www.google.com/maps/search/?api=1&query=" +
+          encodeURIComponent(local);
+
+        return (
+          <a
+            className="guide-location-link"
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <MapPinned size={16} />
+            {children}
+            <ArrowRight size={14} />
+          </a>
+        );
+      }
+    }}
+  >
+    {guia}
+  </ReactMarkdown>
+</article><p className="disclaimer">Conteúdo gerado por IA quando configurada. Confira as informações locais antes da viagem.</p>
     </section>
   </section>;
 }
