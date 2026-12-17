@@ -11,6 +11,7 @@ vi.mock("./components/MapaRota", () => ({
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  sessionStorage.clear();
   vi.clearAllMocks();
 });
 it("visitante preenche viagem e consulta mapa, custo e histórico", async () => {
@@ -32,6 +33,7 @@ it("visitante preenche viagem e consulta mapa, custo e histórico", async () => 
     if (path.endsWith("/demo"))
       return {
         usuario: { id: "v", nome: "Visitante", visitante: true },
+        access_token: "mock-jwt",
         expires_in: 7200,
       };
     if (path.endsWith("/destinos")) return [];

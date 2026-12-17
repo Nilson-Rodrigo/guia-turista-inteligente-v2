@@ -24,6 +24,10 @@ export default function App() {
     [dark, setDark] = useState(localStorage.getItem("theme") === "dark"),
     [saved, setSaved] = useState(null),
     [remaining, setRemaining] = useState(0);
+  const [googleId, setGoogleId] = useState(import.meta.env.VITE_GOOGLE_CLIENT_ID || "");
+  const [register, setRegister] = useState(false);
+  const [credentials, setCredentials] = useState({ nome: "", email: "", senha: "" });
+  const [authBusy, setAuthBusy] = useState(false);
   const googleButton = useRef(null),
     streamController = useRef(null),
     online = useNetworkStatus();
@@ -41,32 +45,61 @@ export default function App() {
   function activate(u) {
     clear();
     setUser(u);
-    localStorage.setItem("guia_user", JSON.stringify(u));
+    sessionStorage.setItem("guia_user", JSON.stringify(u));
   }
   async function loadHistory(u = user) {
     if (u) setHistory(await api(ROOT, { user: u }));
   }
+  function sessionFrom(r) {
+    return { ...r.usuario, accessToken: r.access_token, expiresAt: Date.now() + r.expires_in * 1000 };
+  }
+  function saveAccount(r) {
+    const account = sessionFrom(r);
+    sessionStorage.setItem("guia_account", JSON.stringify(account));
+    setSaved(account);
+    activate(account);
+  }
+  async function localLogin(event) {
+    event.preventDefault();
+    setAuthBusy(true);
+    setError("");
+    try {
+      const { email, senha, nome } = credentials;
+      const result = await api("/api/v1/auth/" + (register ? "register" : "login"), {
+        method: "POST", body: register ? { nome, email, senha } : { email, senha },
+      });
+      saveAccount(result);
+      setCredentials({ nome: "", email: "", senha: "" });
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setAuthBusy(false);
+    }
+  }
   async function visitor() {
     try {
       const r = await api("/api/v1/auth/demo", { method: "POST" });
-      activate({ ...r.usuario, expiresAt: Date.now() + r.expires_in * 1000 });
+      activate(sessionFrom(r));
     } catch (e) {
       setError(e.message);
     }
   }
   useEffect(() => {
     let cancelled = false;
+    localStorage.removeItem("guia_user");
+    localStorage.removeItem("guia_google");
+    if (!googleId) api("/api/v1/auth/config").then(c => { if (!cancelled && c.google_client_id) setGoogleId(c.google_client_id); }).catch(() => {});
     try {
-      const stored = JSON.parse(localStorage.getItem("guia_user") || "null");
-      setSaved(JSON.parse(localStorage.getItem("guia_google") || "null"));
+      const stored = JSON.parse(sessionStorage.getItem("guia_user") || "null");
+      setSaved(JSON.parse(sessionStorage.getItem("guia_account") || "null"));
       if (stored)
         api("/api/v1/auth/me", { user: stored })
           .then(() => {
             if (!cancelled) setUser(stored);
           })
-          .catch(() => localStorage.removeItem("guia_user"));
+          .catch(() => sessionStorage.removeItem("guia_user"));
     } catch {
-      localStorage.removeItem("guia_user");
+      sessionStorage.removeItem("guia_user");
     }
     return () => {
       cancelled = true;
@@ -81,15 +114,15 @@ export default function App() {
       .catch((e) => setError(e.message));
   }, [user]);
   useEffect(() => {
-    if (!user?.visitante) return;
+    if (!user) return;
     const update = () => {
       const delta = (user.expiresAt || 0) - Date.now();
       setRemaining(Math.max(0, delta));
       if (delta <= 0) {
         clear();
         setUser(null);
-        localStorage.removeItem("guia_user");
-        setError("Sessão visitante expirada. Entre novamente.");
+        sessionStorage.removeItem("guia_user");
+        setError("Sessão expirada. Entre novamente.");
       }
     };
     update();
@@ -100,8 +133,8 @@ export default function App() {
     localStorage.setItem("theme", dark ? "dark" : "light");
   }, [dark]);
   useEffect(() => {
-    const id = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-    if (!id) return;
+    const id = googleId;
+    if (!id || user) return;
     let disposed = false;
     const setup = () => {
       if (disposed || !googleButton.current) return;
@@ -113,9 +146,7 @@ export default function App() {
               method: "POST",
               body: { credential },
             });
-            localStorage.setItem("guia_google", JSON.stringify(r.usuario));
-            setSaved(r.usuario);
-            activate(r.usuario);
+            saveAccount(r);
           } catch (e) {
             setError(e.message);
           }
@@ -145,7 +176,7 @@ export default function App() {
     return () => {
       disposed = true;
     };
-  }, [user]);
+  }, [user, googleId]);
   async function gps() {
     try {
       const position = await getCurrentPosition();
@@ -333,18 +364,19 @@ export default function App() {
       await api("/api/v1/auth/me", { user: saved });
       activate(saved);
     } catch {
-      setError("Entre novamente com o Google para restaurar a conta.");
+      setError("Entre novamente para restaurar a conta.");
     }
   }
   async function logout() {
     try {
       await api("/api/v1/auth/logout", { method: "POST", user });
+      if (saved && saved.accessToken !== user.accessToken) await api("/api/v1/auth/logout", { method: "POST", user: saved });
     } catch {}
     clear();
     setUser(null);
     setSaved(null);
-    localStorage.removeItem("guia_user");
-    localStorage.removeItem("guia_google");
+    sessionStorage.removeItem("guia_user");
+    sessionStorage.removeItem("guia_account");
   }
   return (
     <main className={dark ? "app dark" : "app"}>
@@ -384,7 +416,15 @@ export default function App() {
           <button className="primary-button" onClick={visitor}>
             Entrar como visitante
           </button>
-          {!import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+          <form className="auth-form" onSubmit={localLogin}>
+            <h3>{register ? "Criar conta" : "Entrar com e-mail"}</h3>
+            {register && <label>Nome<input required minLength={2} maxLength={120} autoComplete="name" value={credentials.nome} onChange={e => setCredentials({...credentials, nome: e.target.value})}/></label>}
+            <label>E-mail<input required type="email" autoComplete="email" value={credentials.email} onChange={e => setCredentials({...credentials, email: e.target.value})}/></label>
+            <label>Senha<input required type="password" minLength={register ? 8 : 1} maxLength={128} autoComplete={register ? "new-password" : "current-password"} value={credentials.senha} onChange={e => setCredentials({...credentials, senha: e.target.value})}/></label>
+            <button className="primary-button" disabled={authBusy} type="submit">{authBusy ? "Aguarde..." : register ? "Cadastrar" : "Entrar"}</button>
+            <button type="button" onClick={() => setRegister(!register)}>{register ? "Já tenho conta" : "Criar conta"}</button>
+          </form>
+          {!googleId && (
             <p>Login Google disponível após configurar o Client ID.</p>
           )}
         </section>
