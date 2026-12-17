@@ -268,7 +268,7 @@ export default function App() {
       const response = await api(ROOT + "/planejar", {
         method: "POST",
         user,
-        body: form,
+        body: Object.fromEntries(["origem_cidade", "origem_uf", "destino_cidade", "destino_uf", "dias_estadia", "estilo_viagem"].map(key => [key, form[key]])),
         raw: true,
       });
       const trip = await response.json();
@@ -370,8 +370,11 @@ export default function App() {
   async function logout() {
     try {
       await api("/api/v1/auth/logout", { method: "POST", user });
-      if (saved && saved.accessToken !== user.accessToken) await api("/api/v1/auth/logout", { method: "POST", user: saved });
+
     } catch {}
+    if (saved && saved.accessToken !== user.accessToken) {
+      try { await api("/api/v1/auth/logout", { method: "POST", user: saved }); } catch {}
+    }
     clear();
     setUser(null);
     setSaved(null);

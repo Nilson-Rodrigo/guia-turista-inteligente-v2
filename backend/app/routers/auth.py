@@ -15,7 +15,7 @@ from ..core.security import emitir_token, get_password_hash, token_error, valida
 from ..models import Sessao, Usuario, novo_id
 from ..schemas.auth import CadastroRequest, GoogleTokenRequest, LoginRequest, LoginResponse, UserProfile
 
-router = APIRouter(prefix="/api/v1/auth", tags=["Autenticação"])
+router = APIRouter(prefix="/api/v1/auth", tags=["Autenticação"], responses={401: {"description": "Credenciais ou token inválidos"}, 409: {"description": "Conta já cadastrada"}})
 
 
 async def iniciar_sessao(db, usuario: Usuario) -> LoginResponse:

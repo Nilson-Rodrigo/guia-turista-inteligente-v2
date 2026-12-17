@@ -83,4 +83,25 @@ it("visitante preenche viagem e consulta mapa, custo e histórico", async () => 
   expect(await screen.findByText("Pelourinho")).toBeTruthy();
   expect((await screen.findAllByText(/400,00/)).length).toBe(2);
   expect(await screen.findByText("Abrir")).toBeTruthy();
+  const planning = mocks.api.mock.calls.find(([path]) => path.endsWith("/planejar"));
+  expect(planning[1].body.propulsao).toBeUndefined();
+  expect(planning[1].user.accessToken).toBe("mock-jwt");
+});
+
+
+it("cadastra por email e guarda o JWT somente na sessão do navegador", async () => {
+  mocks.api.mockImplementation(async (path) => {
+    if (path.endsWith("/register")) return {usuario:{id:"u",nome:"Wesley",visitante:false},access_token:"jwt-registro",expires_in:1800};
+    if (path.endsWith("/destinos") || path.endsWith("/roteiros")) return [];
+    return {};
+  });
+  render(<App />);
+  fireEvent.click(screen.getByRole("button",{name:"Criar conta"}));
+  fireEvent.change(screen.getByLabelText("Nome"),{target:{value:"Wesley"}});
+  fireEvent.change(screen.getByLabelText("E-mail"),{target:{value:"wesley@example.com"}});
+  fireEvent.change(screen.getByLabelText("Senha"),{target:{value:"senha-de-teste"}});
+  fireEvent.click(screen.getByRole("button",{name:"Cadastrar"}));
+  expect(await screen.findByText("Wesley")).toBeTruthy();
+  expect(JSON.parse(sessionStorage.getItem("guia_user")).accessToken).toBe("jwt-registro");
+  expect(localStorage.getItem("guia_user")).toBeNull();
 });

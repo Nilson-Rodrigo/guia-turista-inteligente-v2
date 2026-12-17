@@ -29,7 +29,7 @@ from ..services.storage_service import listar_roteiros, remover_roteiro, salvar_
 from ..core.dependencies import CurrentUser, obter_usuario, obter_http_client
 from ..core.catalogo import catalogo, DESTINOS
 
-router = APIRouter(dependencies=[Depends(obter_usuario)], prefix="/api/v1/roteiros", tags=["Roteiros"])
+router = APIRouter(dependencies=[Depends(obter_usuario)], prefix="/api/v1/roteiros", tags=["Roteiros"], responses={401: {"description": "Token ausente ou inválido"}, 404: {"description": "Recurso não encontrado ou pertence a outro usuário"}})
 
 
 @router.post("/compartilhar", response_model=CompartilharResponse, summary="Cria link de compartilhamento")
