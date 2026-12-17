@@ -8,3 +8,8 @@ __pycache__/
 *.swo
 static/data/*.json
 static/data/*.lock
+.coverage
+htmlcov/
+*.db
+*.sqlite3
+*.log
