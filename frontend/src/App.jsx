@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { api, streamGuia } from "./services/api";
 import { getCurrentPosition, haversineKm } from "./services/geolocation";
 import RoteiroForm, { initialForm } from "./components/RoteiroForm";
-import MapaRota from "./components/MapaRota";
+import { ArrowDown, ArrowRight, Compass, MapPin, Moon, Sun, ChevronDown, UserRound, LogOut, RefreshCw, Route, Globe2, Navigation, Trash2, ArrowUpRight, AlertCircle, WifiOff, MapPinned, Stamp, CalendarDays, X } from "lucide-react";
+import ExploreCatalog, { ProfilePicker } from "./components/ExploreCatalog";
+import { PassportOverview } from "./components/Passport";
+import TripDetails from "./components/TripDetails";
+import { progressFor } from "./services/travel";
 import { useNetworkStatus } from "./hooks/useNetworkStatus";
 const ROOT = "/api/v1/roteiros";
-const money = (n) =>
-  Number(n).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export default function App() {
   const [user, setUser] = useState(null),
     [form, setForm] = useState(initialForm),
@@ -28,6 +30,8 @@ export default function App() {
   const [register, setRegister] = useState(false);
   const [credentials, setCredentials] = useState({ nome: "", email: "", senha: "" });
   const [authBusy, setAuthBusy] = useState(false);
+  const [visitBusy, setVisitBusy] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState(null);
   const googleButton = useRef(null),
     streamController = useRef(null),
     online = useNetworkStatus();
@@ -37,6 +41,11 @@ export default function App() {
   function clear() {
     streamController.current?.abort();
     setHistory([]);
+    setSuggestions([]);
+    setTele(null);
+    setPendingDelete(null);
+    setRoutes([]);
+    setRouteIndex(0);
     setSelected(null);
     setMapa(null);
     setCost(null);
@@ -186,6 +195,7 @@ export default function App() {
         .sort((a, b) => a.distance - b.distance)
         .slice(0, 4);
       setSuggestions(items);
+      if (items.length) requestAnimationFrame(() => document.getElementById("sugestoes-gps")?.scrollIntoView?.({behavior:"smooth",block:"start"}));
       if (!items.length)
         setError("Nenhum destino do catálogo atende ao filtro.");
     } catch (e) {
@@ -221,7 +231,7 @@ export default function App() {
     setCost(c);
     const interval = c.autonomia_por_carga * 0.82,
       paradas = [];
-    for (let km = interval; km < route.distancia_km; km += interval)
+    for (let km = interval; Number.isFinite(interval) && interval > 0 && km < route.distancia_km; km += interval)
       paradas.push({ progresso_km: Math.round(km) });
     setMapa({ ...route, paradas });
   }
@@ -274,6 +284,7 @@ export default function App() {
       const trip = await response.json();
       await showTrip(trip, form);
       await loadHistory();
+      requestAnimationFrame(() => document.getElementById("roteiro")?.scrollIntoView?.({behavior:"smooth",block:"start"}));
       const stats = await api("/api/v1/telemetria/resumo", { user });
       setTele({
         ...stats,
@@ -314,6 +325,8 @@ export default function App() {
     }
   }
   async function visited(id) {
+    if (visitBusy) return;
+    setVisitBusy(true);
     try {
       const visits = selected.visitas.includes(id)
         ? selected.visitas.filter((v) => v !== id)
@@ -327,7 +340,7 @@ export default function App() {
       await loadHistory();
     } catch (e) {
       setError(e.message);
-    }
+    } finally { setVisitBusy(false); }
   }
   async function gpx() {
     try {
@@ -393,293 +406,99 @@ export default function App() {
     sessionStorage.removeItem("guia_user");
     sessionStorage.removeItem("guia_account");
   }
+  function chooseDestination(d) {
+    setForm(f => ({ ...f, destino_cidade: d.cidade, destino_uf: d.uf }));
+    requestAnimationFrame(() => document.getElementById("planejar")?.scrollIntoView?.({behavior:"smooth",block:"start"}));
+  }
+  async function openSaved(trip) {
+    setLoading(true);
+    setError("");
+    try {
+      await showTrip(trip);
+      requestAnimationFrame(() => document.getElementById("roteiro")?.scrollIntoView?.({behavior:"smooth",block:"start"}));
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  }
+  async function removeSaved(trip) {
+    try {
+      await api(ROOT+"/"+trip.id, {method:"DELETE", user});
+      if (selected?.id === trip.id) { setSelected(null); streamController.current?.abort(); }
+      await loadHistory();
+    } catch (e) { setError(e.message); }
+    finally { setPendingDelete(null); }
+  }
   return (
-    <main className={dark ? "app dark" : "app"}>
-      <header className="topbar">
-        <h1>Guia do Turista</h1>
-        <button onClick={() => setDark(!dark)} aria-label="Alternar tema">
-          {dark ? "Tema claro" : "Tema escuro"}
-        </button>
-        {user && (
-          <>
-            <span>
-              {user.nome}{" "}
-              {user.visitante && `· ${Math.ceil(remaining / 60000)} min`}
-            </span>
-            {!user.visitante && (
-              <><button onClick={visitor}>Usar como visitante</button><button onClick={renew}>Renovar sessão</button></>
-            )}
-            {user.visitante && saved && (
-              <button onClick={restore}>Voltar para {saved.nome}</button>
-            )}
-            <button onClick={logout}>Sair</button>
-          </>
-        )}
-        <div ref={googleButton} />
+    <div className={dark ? "app dark" : "app"}>
+      <header className="site-header" id="inicio">
+        <div className="topbar">
+          <a className="brand" href="#inicio" aria-label="Guia do Turista, início"><span className="brand-mark"><Compass size={29} strokeWidth={1.9}/></span><span>Guia do <strong>Turista</strong></span></a>
+          {user && <nav className="main-nav" aria-label="Navegação principal"><a href="#explorar">Explorar</a><a href="#planejar">Planejar</a><a href="#viagens">Minhas viagens</a><a href="#passaporte">Passaporte</a></nav>}
+          <div className="header-actions">
+            <button className="icon-button" onClick={() => setDark(!dark)} aria-label="Alternar tema" title={dark ? "Tema claro" : "Tema escuro"}>{dark ? <Sun size={20}/> : <Moon size={20}/>}</button>
+            {user ? <details className="account-menu"><summary><span className="user-avatar"><UserRound size={18}/></span><span className="account-name">{user.nome}</span><ChevronDown size={16}/></summary>
+              <div className="account-popover">
+                <div className="account-info"><strong>{user.visitante ? "Sessão visitante" : "Minha conta"}</strong><small>{Math.ceil(remaining/60000)} min restantes</small></div>
+                {!user.visitante && <><button onClick={renew}><RefreshCw size={17}/> Renovar sessão</button><button onClick={visitor}><UserRound size={17}/> Usar como visitante</button></>}
+                {user.visitante && saved && <button onClick={restore}><UserRound size={17}/> Voltar para {saved.nome}</button>}
+                <button onClick={logout}><LogOut size={17}/> Sair</button>
+              </div></details> : <a className="header-login" href="#entrar">Entrar <ArrowRight size={17}/></a>}
+          </div>
+        </div>
       </header>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-          <button onClick={() => setError("")}>Fechar</button>
-        </p>
-      )}
-      {!online && <p role="status">Você está offline.</p>}
-      {!user ? (
-        <section className="hero">
-          <h2>Explore o Brasil com um roteiro seu.</h2>
-          <p>Mapas, clima, custos e um guia para a viagem.</p>
-          <button className="primary-button" onClick={visitor}>
-            Entrar como visitante
-          </button>
-          <form className="auth-form" onSubmit={localLogin}>
-            <h3>{register ? "Criar conta" : "Entrar com e-mail"}</h3>
-            {register && <label>Nome<input required minLength={2} maxLength={120} autoComplete="name" value={credentials.nome} onChange={e => setCredentials({...credentials, nome: e.target.value})}/></label>}
-            <label>E-mail<input required type="email" autoComplete="email" value={credentials.email} onChange={e => setCredentials({...credentials, email: e.target.value})}/></label>
-            <label>Senha<input required type="password" minLength={register ? 8 : 1} maxLength={128} autoComplete={register ? "new-password" : "current-password"} value={credentials.senha} onChange={e => setCredentials({...credentials, senha: e.target.value})}/></label>
-            <button className="primary-button" disabled={authBusy} type="submit">{authBusy ? "Aguarde..." : register ? "Cadastrar" : "Entrar"}</button>
-            <button type="button" onClick={() => setRegister(!register)}>{register ? "Já tenho conta" : "Criar conta"}</button>
-          </form>
-          {!googleId && (
-            <p>Login Google disponível após configurar o Client ID.</p>
-          )}
-        </section>
-      ) : (
-        <>
-          <section className="hero">
-            <h2>Seu próximo destino começa aqui.</h2>
-            <p>Planeje a rota e confirme as condições antes de viajar.</p>
+      <main className="content">
+        {error && <div className="error" role="alert"><AlertCircle size={21}/><span>{error}</span><button className="icon-button" aria-label="Fechar mensagem" onClick={() => setError("")}><X size={18}/></button></div>}
+        {!online && <div className="offline" role="status"><WifiOff size={18}/> Você está offline. Algumas informações podem ficar indisponíveis.</div>}
+        {!user ? <>
+          <section className="login-layout" id="entrar">
+            <div className="login-hero visual-hero"><div className="login-hero-content">
+              <span className="hero-kicker"><Compass size={18}/> Uma viagem de cada vez</span>
+              <h1>O Brasil<br/> espera por <em>você.</em></h1>
+              <p>Explore destinos, monte rotas, descubra atrativos e transforme cada parada em uma memória.</p>
+              <div className="auth-benefits"><span><Route size={19}/> Roteiros personalizados</span><span><MapPinned size={19}/> Experiências locais</span><span><Stamp size={19}/> Passaporte de viagem</span></div>
+            </div><span className="photo-credit">Paisagem ilustrativa inspirada no Nordeste brasileiro</span></div>
+            <div className="auth-panel">
+              <div className="auth-symbol"><Compass size={30}/></div>
+              <h2>{register ? "Sua aventura começa aqui" : "Bem-vindo, viajante!"}</h2>
+              <p>{register ? "Crie uma conta para guardar suas viagens." : "Entre para planejar, descobrir e registrar suas viagens."}</p>
+              <form className="auth-form" onSubmit={localLogin} aria-label={register ? "Cadastro" : "Login"}>
+                {register && <label>Nome<input required minLength={2} maxLength={120} autoComplete="name" placeholder="Seu nome" value={credentials.nome} onChange={e => setCredentials({...credentials,nome:e.target.value})}/></label>}
+                <label>E-mail<input required type="email" autoComplete="email" placeholder="voce@email.com" value={credentials.email} onChange={e => setCredentials({...credentials,email:e.target.value})}/></label>
+                <label>Senha<input required type="password" minLength={register?8:1} maxLength={128} autoComplete={register?"new-password":"current-password"} placeholder={register?"Mínimo de 8 caracteres":"Sua senha"} value={credentials.senha} onChange={e=>setCredentials({...credentials,senha:e.target.value})}/></label>
+                <button className="primary-button auth-primary" disabled={authBusy} type="submit">{authBusy ? "Aguarde..." : register ? "Cadastrar" : "Entrar"} <ArrowRight size={19}/></button>
+              </form>
+              <p className="auth-toggle">{register ? "Já tem uma conta?" : "Ainda não tem conta?"} <button type="button" className="text-button" onClick={() => setRegister(!register)}>{register?"Já tenho conta":"Criar conta"}</button></p>
+              <div className="divider"><span>ou explore sem cadastro</span></div>
+              <button className="secondary-button visitor-button" onClick={visitor}><Globe2 size={20}/> Entrar como visitante <ArrowRight size={17}/></button>
+              <div className="google-holder" ref={googleButton}/>
+            </div>
           </section>
-          <RoteiroForm
-            form={form}
-            setForm={setForm}
-            loading={loading}
-            onSubmit={submit}
-            onGPS={gps}
-            sugestoes={destinos}
-          />
-          {suggestions.length > 0 && (
-            <section className="panel">
-              <h2>Destinos sugeridos</h2>
-              {suggestions.map((d) => (
-                <button
-                  key={d.cidade}
-                  onClick={() =>
-                    setForm({
-                      ...form,
-                      destino_cidade: d.cidade,
-                      destino_uf: d.uf,
-                    })
-                  }
-                >
-                  {d.cidade} / {d.uf} · {Math.round(d.distance)} km em linha
-                  reta
-                </button>
-              ))}
-            </section>
-          )}
-          {tele && (
-            <section className="panel" aria-label="Telemetria">
-              <h2>Telemetria</h2>
-              <p>
-                API: {tele.latency} · Total da operação: {tele.total} ms ·
-                Viagens salvas: {tele.roteiros_gerados} · Requisições ativas:{" "}
-                {tele.conexoes_ativas}
-              </p>
-              <p>ID: {tele.requestId}</p>
-              <p>
-                {Object.entries(tele.circuitos || {})
-                  .map(([n, s]) => `${n}: ${s}`)
-                  .join(" · ")}
-                . Circuito fechado não confirma disponibilidade em tempo real.
-              </p>
-            </section>
-          )}
-          {selected && (
-            <section className="panel">
-              <h2>
-                {selected.origem} → {selected.destino}
-              </h2>
-              <p>
-                🌡 {selected.clima.temperatura} · Sensação{" "}
-                {selected.clima.sensacao || "N/D"} · Vento{" "}
-                {selected.clima.vento}
-              </p>
-              {routes.length > 1 && (
-                <label>
-                  Rota
-                  <select
-                    value={routeIndex}
-                    onChange={async (e) => {
-                      const index = Number(e.target.value);
-                      setRouteIndex(index);
-                      try {
-                        await applyRoute(routes[index], vehicle);
-                      } catch (err) {
-                        setError(err.message);
-                      }
-                    }}
-                  >
-                    {routes.map((r, i) => (
-                      <option key={i} value={i}>
-                        Sugestão {i + 1}: {r.distancia_km} km ·{" "}
-                        {r.duracao_minutos} min
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <MapaRota rota={mapa} />
-              {cost && (
-                <div className="metrics">
-                  <span>Total {money(cost.custo_total)}</span>
-                  <span>Por pessoa {money(cost.custo_por_passageiro)}</span>
-                  <span>Autonomia {cost.autonomia_por_carga} km</span>
-                  <span>Distância {mapa.distancia_km} km</span>
-                </div>
-              )}
-              <p>
-                Paradas são projeções com reserva de 18%; não representam postos
-                verificados.
-              </p>
-              <details>
-                <summary>Topografia e relevo</summary>
-                {mapa?.altimetria?.disponivel ? (
-                  <>
-                    <p>
-                      Subidas: {mapa.altimetria.ganho_subida_m} m · Descidas:{" "}
-                      {mapa.altimetria.perda_descida_m} m · Máxima:{" "}
-                      {mapa.altimetria.altitude_maxima_m} m · Desnível líquido:{" "}
-                      {mapa.altimetria.desnivel_liquido_m} m
-                    </p>
-                    <p>
-                      Ajuste estimado no consumo: +
-                      {mapa.altimetria.penalizacao_consumo_percentual}%
-                    </p>
-                    <svg
-                      className="elevation-profile"
-                      viewBox="0 0 500 100"
-                      role="img"
-                      aria-label="Perfil de elevação"
-                    >
-                      <polyline
-                        fill="none"
-                        stroke="#df5e35"
-                        strokeWidth="3"
-                        points={(mapa.altimetria.elevacoes_m || [])
-                          .map(
-                            (v, i, a) =>
-                              `${(i * 500) / Math.max(1, a.length - 1)},${95 - ((v - Math.min(...a)) * 85) / Math.max(1, Math.max(...a) - Math.min(...a))}`,
-                          )
-                          .join(" ")}
-                      />
-                    </svg>
-                  </>
-                ) : (
-                  <p>
-                    Dados indisponíveis para esta rota; cálculo sem ajuste de
-                    relevo.
-                  </p>
-                )}
-              </details>
-              <div className="actions">
-                <button disabled={!mapa?.geometria?.length} onClick={gpx}>
-                  Baixar GPX
-                </button>
-                <button onClick={share}>Compartilhar WhatsApp</button>
-                <a
-                  target="_blank"
-                  rel="noreferrer"
-                  href={
-                    "https://www.google.com/maps/dir/?api=1&origin=" +
-                    encodeURIComponent(selected.origem) +
-                    "&destination=" +
-                    encodeURIComponent(selected.destino) +
-                    "&travelmode=driving"
-                  }
-                >
-                  Abrir no Google Maps
-                </a>
-                <button disabled={guideLoading} onClick={guide}>
-                  {guideLoading ? "Gerando…" : "Gerar guia com IA"}
-                </button>
-              </div>
-              <article
-                className="guide-panel"
-                aria-live="polite"
-                style={{ whiteSpace: "pre-wrap" }}
-              >
-                {guia}
-              </article>
-              <h3>Atrativos</h3>
-              {selected.atrativos.length ? (
-                selected.atrativos.map((a) => (
-                  <label key={a.id}>
-                    <input
-                      type="checkbox"
-                      checked={selected.visitas.includes(a.id)}
-                      onChange={() => visited(a.id)}
-                    />
-                    {a.nome}
-                  </label>
-                ))
-              ) : (
-                <p>Destino sem atrativos no catálogo local.</p>
-              )}
-              <h3>Gastronomia</h3>
-              <p>
-                {selected.gastronomia.join(" · ") ||
-                  "Destino sem gastronomia no catálogo local."}
-              </p>
-            </section>
-          )}
-          <section className="panel">
-            <h2>Viagens salvas</h2>
-            {!history.length && <p>Nenhuma viagem salva.</p>}
-            {history.map((t) => (
-              <article className="route-card" key={t.id}>
-                <span>
-                  {t.origem} → {t.destino}
-                </span>
-                <button
-                  disabled={loading}
-                  onClick={async () => {
-                    setLoading(true);
-                    try {
-                      await showTrip(t);
-                    } catch (e) {
-                      setError(e.message);
-                    } finally {
-                      setLoading(false);
-                    }
-                  }}
-                >
-                  Abrir
-                </button>
-                <button
-                  onClick={async () => {
-                    try {
-                      await api(ROOT + "/" + t.id, { method: "DELETE", user });
-                      if (selected?.id === t.id) {
-                        setSelected(null);
-                        streamController.current?.abort();
-                      }
-                      await loadHistory();
-                    } catch (e) {
-                      setError(e.message);
-                    }
-                  }}
-                >
-                  Excluir
-                </button>
-              </article>
-            ))}
+          <section className="login-highlights" aria-label="O que você pode explorar">
+            <article><span className="login-highlight-image scene-natureza"/><div><h3>Natureza e aventura</h3><p>Encontre novos caminhos.</p></div></article>
+            <article><span className="login-highlight-image scene-cultura"/><div><h3>Cultura e história</h3><p>Conheça a identidade de cada lugar.</p></div></article>
+            <article><span className="login-highlight-image scene-sabores"/><div><h3>Sabores brasileiros</h3><p>Viaje também pela gastronomia.</p></div></article>
           </section>
-        </>
-      )}
-      <footer>
-        Projeto acadêmico · FastAPI + React · Dados e custos sujeitos a
-        confirmação.
-      </footer>
-    </main>
+        </> : <>
+          <section className="hero visual-hero"><div className="hero-content">
+            <span className="hero-kicker"><MapPin size={18}/> Explore o Brasil, do seu jeito</span>
+            <h1>Sua próxima<br/> <em>aventura</em> começa aqui.</h1>
+            <p>Descubra destinos que combinam com você. Planeje a estrada, viva experiências e registre suas descobertas.</p>
+            <div className="hero-actions"><a className="hero-primary" href="#planejar">Planejar minha viagem <ArrowRight size={20}/></a><a className="hero-secondary" href="#explorar">Descobrir destinos <ArrowDown size={18}/></a></div>
+          </div><span className="photo-credit">Paisagem ilustrativa inspirada no Nordeste brasileiro</span></section>
+          <div className="quick-summary"><div><Route size={20}/><span><strong>{history.length}</strong> {history.length===1?"roteiro salvo":"roteiros salvos"}</span></div><div><Stamp size={20}/><span><strong>{history.reduce((sum, t) => sum + progressFor(t).visited, 0)}</strong> visitas registradas</span></div><a href="#passaporte">Ver meu passaporte <ArrowUpRight size={17}/></a></div>
+          <RoteiroForm form={form} setForm={setForm} loading={loading} onSubmit={submit} onGPS={gps} sugestoes={destinos}/>
+          {suggestions.length > 0 && <section id="sugestoes-gps" className="panel gps-suggestions"><div className="section-head compact"><div><h2>Destinos a mais de 400 km</h2><p>Distâncias em linha reta, calculadas a partir do GPS.</p></div></div><div>{suggestions.map(d=><button className="secondary-button" key={d.cidade+d.uf} onClick={()=>chooseDestination(d)}><MapPin size={17}/>{d.cidade} / {d.uf} · {Math.round(d.distance)} km <ArrowRight size={16}/></button>)}</div></section>}
+          {selected && <TripDetails trip={selected} mapa={mapa} cost={cost} routes={routes} routeIndex={routeIndex} onRouteChange={async index => {setRouteIndex(index);try{await applyRoute(routes[index],vehicle);}catch(err){setError(err.message);}}} guia={guia} guideLoading={guideLoading} onGuide={guide} onVisit={visited} visitBusy={visitBusy} onGpx={gpx} onShare={share}/>}
+          <ProfilePicker value={form.estilo_viagem} onChange={value=>setForm(f=>({...f,estilo_viagem:value}))}/>
+          <ExploreCatalog destinations={destinos} profile={form.estilo_viagem} onChoose={chooseDestination}/>
+          <PassportOverview history={history}/>
+          <section id="viagens" className="history-section" aria-labelledby="history-heading">
+            <div className="section-head"><div><h2 id="history-heading">Minhas viagens</h2><p>Retome seus roteiros e continue explorando.</p></div><span className="saved-count">{history.length} {history.length===1?"roteiro":"roteiros"}</span></div>
+            {history.length ? <div className="history-grid">{history.map(t=>{const progress=progressFor(t);return <article className="history-card" key={t.id}><div className="history-symbol"><Route size={25}/></div><div className="history-details"><h3>{t.destino}</h3><p>Saindo de {t.origem}</p><div className="history-meta"><span><CalendarDays size={15}/> {t.dias_estadia} dias</span><span><Stamp size={15}/> {progress.visited}/{progress.total} atrativos</span></div><div className="history-progress"><span style={{width:progress.percentage+"%"}}/></div></div><div className="history-actions"><button className="secondary-button" disabled={loading} onClick={()=>openSaved(t)}>Abrir <ArrowRight size={16}/></button>{pendingDelete===t.id ? <div className="delete-confirm"><span>Excluir roteiro?</span><button className="danger-button" onClick={()=>removeSaved(t)}>Confirmar</button><button className="text-button" onClick={()=>setPendingDelete(null)}>Cancelar</button></div> : <button className="icon-button delete-button" aria-label={"Excluir roteiro para "+t.destino} title="Excluir" onClick={()=>setPendingDelete(t.id)}><Trash2 size={18}/></button>}</div></article>;})}</div> : <div className="empty-state"><Route size={35}/><strong>Sua próxima aventura está esperando</strong><p>Nenhuma viagem salva. Crie seu primeiro roteiro.</p><a className="secondary-button" href="#planejar">Planejar uma viagem <ArrowRight size={16}/></a></div>}
+          </section>
+          {tele && <details className="technical-panel" aria-label="Telemetria"><summary>Informações técnicas da operação</summary><p>API: {tele.latency} · Total da operação: {tele.total} ms · Viagens salvas: {tele.roteiros_gerados} · Requisições ativas: {tele.conexoes_ativas}</p><p>ID: {tele.requestId}</p><p>{Object.entries(tele.circuitos || {}).map(([n,s])=>n+": "+s).join(" · ")}. Circuito fechado não confirma disponibilidade em tempo real.</p></details>}
+        </>}
+      </main>
+      <footer className="site-footer"><div><span className="footer-brand"><Compass size={21}/> Guia do Turista</span><span>Projeto acadêmico · Dados e custos sujeitos a confirmação.</span></div><a href="#inicio">Voltar ao topo ↑</a></footer>
+    </div>
   );
 }
