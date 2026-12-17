@@ -3,7 +3,10 @@ from time import perf_counter
 from uuid import uuid4
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from .core.database import criar_engine, criar_session_factory, SessionDep
 from fastapi.middleware.cors import CORSMiddleware
 
 from .core.config import get_settings
@@ -14,12 +17,17 @@ from .routers.telemetria import router as telemetria_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if len(get_settings().jwt_secret) < 32:
+        raise RuntimeError("Configure JWT_SECRET com pelo menos 32 caracteres aleatórios.")
+    app.state.engine = criar_engine()
+    app.state.session_factory = criar_session_factory(app.state.engine)
     app.state.http_client = httpx.AsyncClient(timeout=httpx.Timeout(6.0))
     app.state.ready = True
     try:
         yield
     finally:
         await app.state.http_client.aclose()
+        await app.state.engine.dispose()
         app.state.ready = False
 
 
@@ -58,13 +66,16 @@ async def healthz() -> dict[str, str]:
 
 
 @app.get("/readyz", tags=["Operação"])
-async def readyz() -> dict[str, str]:
-    status = "ready" if getattr(app.state, "ready", False) else "starting"
-    return {"status": status}
+async def readyz(db: SessionDep) -> dict[str, str]:
+    try:
+        await db.execute(text("SELECT 1"))
+    except SQLAlchemyError as error:
+        raise HTTPException(503, "Banco indisponível") from error
+    return {"status": "ready"}
 
 
 @app.get("/metrics", include_in_schema=False)
-async def metrics_root():
+async def metrics_root(db: SessionDep):
     from .routers.telemetria import metrics
 
-    return await metrics()
+    return await metrics(db)
