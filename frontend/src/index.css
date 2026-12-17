@@ -395,3 +395,53 @@ summary::-webkit-details-marker { display:none; }
   .site-footer>div { flex-direction:column; align-items:flex-start; gap:4px; }
 }
 @media(prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } *,*::before,*::after { animation-duration:.001ms!important; transition:none!important; } }
+.guide-panel {
+  white-space: normal;
+  line-height: 1.8;
+}
+
+.guide-panel h2 {
+  font-size: 1.35rem;
+  margin: 24px 0 12px;
+}
+
+.guide-panel h3 {
+  font-size: 1.15rem;
+  margin: 20px 0 10px;
+}
+
+.guide-panel p {
+  margin: 10px 0;
+}
+
+.guide-panel ul {
+  list-style: disc;
+  padding-left: 24px;
+}
+
+.guide-panel ol {
+  list-style: decimal;
+  padding-left: 24px;
+}
+
+.guide-panel li {
+  margin: 8px 0;
+}
+
+.guide-location-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  margin: 3px 0;
+  border-radius: 8px;
+  background: var(--soft);
+  color: inherit;
+  border: 1px solid currentColor;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.guide-location-link:hover {
+  text-decoration: underline;
+}
