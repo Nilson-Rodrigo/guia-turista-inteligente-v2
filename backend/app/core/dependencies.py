@@ -8,7 +8,7 @@ from ..models import Sessao, Usuario
 from .database import SessionDep
 from .security import decodificar_token, token_error
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/token", auto_error=False)
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/token", refreshUrl="/api/v1/auth/refresh_token", auto_error=False)
 
 
 async def obter_sessao(db: SessionDep, token: Annotated[str | None, Depends(oauth2_scheme)]) -> Sessao:

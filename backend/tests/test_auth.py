@@ -103,3 +103,15 @@ def test_google_valida_e_reutiliza_conta(client, monkeypatch):
     assert client.get(AUTH + "/me", headers=bearer(b)).json()["nome"] == "Conta Google"
     monkeypatch.setattr(auth.id_token, "verify_oauth2_token", lambda *args: {"sub": "x", "email": "x@example.com", "email_verified": False})
     assert client.post(AUTH + "/google", json=payload).status_code == 401
+
+
+def test_renovacao_rotaciona_token_e_nega_visitante(client, headers):
+    assert client.post(AUTH + "/refresh_token", headers=headers).status_code == 403
+    registered = client.post(AUTH + "/register", json=DATA)
+    previous = bearer(registered)
+    refreshed = client.post(AUTH + "/refresh_token", headers=previous)
+    assert refreshed.status_code == 200, refreshed.text
+    assert registered.json()["access_token"] != refreshed.json()["access_token"]
+    assert client.get(AUTH + "/me", headers=previous).status_code == 401
+    assert client.get(AUTH + "/me", headers=bearer(refreshed)).status_code == 200
+    assert client.post(AUTH + "/refresh_token", headers=previous).status_code == 401

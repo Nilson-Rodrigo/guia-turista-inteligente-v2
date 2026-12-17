@@ -367,6 +367,18 @@ export default function App() {
       setError("Entre novamente para restaurar a conta.");
     }
   }
+  async function renew() {
+    try {
+      const result = await api("/api/v1/auth/refresh_token", { method: "POST", user });
+      const renewed = sessionFrom(result);
+      setUser(renewed);
+      setSaved(renewed);
+      sessionStorage.setItem("guia_user", JSON.stringify(renewed));
+      sessionStorage.setItem("guia_account", JSON.stringify(renewed));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
   async function logout() {
     try {
       await api("/api/v1/auth/logout", { method: "POST", user });
@@ -395,7 +407,7 @@ export default function App() {
               {user.visitante && `· ${Math.ceil(remaining / 60000)} min`}
             </span>
             {!user.visitante && (
-              <button onClick={visitor}>Usar como visitante</button>
+              <><button onClick={visitor}>Usar como visitante</button><button onClick={renew}>Renovar sessão</button></>
             )}
             {user.visitante && saved && (
               <button onClick={restore}>Voltar para {saved.nome}</button>

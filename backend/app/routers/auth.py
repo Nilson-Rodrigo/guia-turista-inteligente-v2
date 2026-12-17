@@ -5,7 +5,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.security import OAuth2PasswordRequestForm
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
 from ..core.config import get_settings
@@ -15,7 +15,7 @@ from ..core.security import emitir_token, get_password_hash, token_error, valida
 from ..models import Sessao, Usuario, novo_id
 from ..schemas.auth import CadastroRequest, GoogleTokenRequest, LoginRequest, LoginResponse, UserProfile
 
-router = APIRouter(prefix="/api/v1/auth", tags=["Autenticação"], responses={401: {"description": "Credenciais ou token inválidos"}, 409: {"description": "Conta já cadastrada"}})
+router = APIRouter(prefix="/api/v1/auth", tags=["Autenticação"], responses={401: {"description": "Credenciais ou token inválidos"}, 403: {"description": "Operação não permitida para visitante"}, 409: {"description": "Conta já cadastrada"}})
 
 
 async def iniciar_sessao(db, usuario: Usuario) -> LoginResponse:
@@ -105,6 +105,17 @@ async def login_google(payload: GoogleTokenRequest, db: SessionDep):
 @router.get("/me", response_model=UserProfile)
 async def current_user(usuario: CurrentUser):
     return usuario
+
+
+@router.post("/refresh_token", response_model=LoginResponse, summary="Renova um token ainda válido")
+async def renovar(db: SessionDep, usuario: CurrentUser, sessao: CurrentSession):
+    if usuario.visitante:
+        raise HTTPException(403, "Visitante não pode renovar a sessão de duas horas")
+    # A revogação e a sessão substituta entram na mesma transação.
+    result = await db.execute(delete(Sessao).where(Sessao.id == sessao.id).returning(Sessao.id))
+    if result.scalar_one_or_none() is None:
+        raise token_error()
+    return await iniciar_sessao(db, usuario)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
