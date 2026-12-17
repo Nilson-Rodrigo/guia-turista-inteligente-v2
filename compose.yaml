@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: guia
+      POSTGRES_PASSWORD: guia_local
+      POSTGRES_DB: guia
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U guia -d guia"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  web:
+    build: .
+    env_file:
+      - backend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://guia:guia_local@postgres:5432/guia
+      PORT: "8000"
+    ports:
+      - "8001:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+volumes:
+  pgdata:

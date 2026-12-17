@@ -1,6 +1,9 @@
 from contextlib import asynccontextmanager
 from time import perf_counter
 from uuid import uuid4
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import PlainTextResponse
 
 import httpx
 from fastapi import FastAPI, HTTPException
@@ -74,8 +77,14 @@ async def readyz(db: SessionDep) -> dict[str, str]:
     return {"status": "ready"}
 
 
-@app.get("/metrics", include_in_schema=False)
+@app.get("/metrics", include_in_schema=False, response_class=PlainTextResponse)
 async def metrics_root(db: SessionDep):
     from .routers.telemetria import metrics
 
     return await metrics(db)
+
+
+# Produção: o mesmo domínio serve o frontend compilado e a API.
+_dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if _dist.is_dir():
+    app.mount("/", StaticFiles(directory=str(_dist), html=True), name="frontend")
