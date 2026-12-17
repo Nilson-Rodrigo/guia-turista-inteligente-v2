@@ -1,0 +1,13 @@
+.git
+**/.git
+**/.env
+**/.venv
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/htmlcov
+**/.coverage
+backend/static/data/viagens.json
+backend/tests
+backend/requirements-dev.txt

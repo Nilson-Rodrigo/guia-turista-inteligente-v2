@@ -1,4 +1,4 @@
-const BASE = import.meta.env.VITE_API_URL || "http://localhost:8001";
+const BASE = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:8001" : "");
 export async function api(
   path,
   { method = "GET", body, user, raw = false } = {},
@@ -7,7 +7,7 @@ export async function api(
     method,
     headers: {
       "Content-Type": "application/json",
-      ...(user ? { "X-User-Id": user.id } : {}),
+      ...(user?.accessToken ? { Authorization: `Bearer ${user.accessToken}` } : {}),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
@@ -27,7 +27,7 @@ export async function streamGuia(body, user, onChunk, signal) {
   const r = await fetch(BASE + "/api/v1/roteiros/stream-guia", {
     method: "POST",
     signal,
-    headers: { "Content-Type": "application/json", "X-User-Id": user.id },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${user.accessToken}` },
     body: JSON.stringify(body),
   });
   if (!r.ok || !r.body) throw new Error("Falha no guia: " + r.status);

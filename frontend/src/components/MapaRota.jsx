@@ -55,18 +55,18 @@ export default function MapaRota({ rota }) {
         <>
           <Polyline
             positions={positions}
-            pathOptions={{ color: "#302716", weight: 9, opacity: 0.9 }}
+            pathOptions={{ color: "#ffffff", weight: 9, opacity: 0.92 }}
           />
           <Polyline
             positions={positions}
-            pathOptions={{ color: "#df5e35", weight: 6, opacity: 1 }}
+            pathOptions={{ color: "#226b4e", weight: 6, opacity: 1 }}
           />
         </>
       )}
-      <CircleMarker center={positions[0]} radius={9} pathOptions={{ color: "#2468bd", fillColor: "#2468bd", fillOpacity: 1 }}>
+      <CircleMarker center={positions[0]} radius={9} pathOptions={{ color: "#1d5c47", fillColor: "#1d5c47", fillOpacity: 1 }}>
         <Tooltip permanent direction="top">Origem</Tooltip>
       </CircleMarker>
-      <CircleMarker center={positions.at(-1)} radius={9} pathOptions={{ color: "#a33917", fillColor: "#a33917", fillOpacity: 1 }}>
+      <CircleMarker center={positions.at(-1)} radius={9} pathOptions={{ color: "#ce8d27", fillColor: "#ce8d27", fillOpacity: 1 }}>
         <Tooltip permanent direction="top">Destino</Tooltip>
       </CircleMarker>
       {(rota.paradas || []).map((p) => (

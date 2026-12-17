@@ -8,7 +8,7 @@ UF = Annotated[str, Field(min_length=2, max_length=2)]
 
 
 class RoteiroRequest(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     origem_cidade: Cidade
     origem_uf: UF
@@ -22,7 +22,7 @@ class RoteiroRequest(BaseModel):
     def validar_uf(cls, valor: str) -> str:
         valor = valor.upper()
         if valor not in "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split():
-            raise ValueError("A UF deve conter exatamente duas letras")
+            raise ValueError("UF deve ser uma das 27 unidades federativas brasileiras")
         return valor
 
 
@@ -30,8 +30,8 @@ class RoteiroResponse(BaseModel):
     id: str
     origem: str
     destino: str
-    origem_coordenadas: list[float] = [0.0, 0.0]
-    destino_coordenadas: list[float] = [0.0, 0.0]
+    origem_coordenadas: list[float] = Field(default_factory=lambda: [0.0, 0.0])
+    destino_coordenadas: list[float] = Field(default_factory=lambda: [0.0, 0.0])
     clima: dict[str, str]
     percurso: dict[str, str]
     guia_status: str

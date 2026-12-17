@@ -5,7 +5,8 @@ from fastapi.responses import PlainTextResponse
 
 from ..core.circuit_breaker import providers_breakers
 from ..core.concurrency import active_requests
-from ..services.storage_service import DATA_FILE, _read
+from ..services.storage_service import total_roteiros
+from ..core.database import SessionDep
 
 router = APIRouter(prefix="/api/v1/telemetria", tags=["Telemetria"])
 
@@ -18,9 +19,8 @@ class ResumoTelemetria(TypedDict):
 
 
 @router.get("/resumo")
-async def resumo_telemetria() -> ResumoTelemetria:
-    data = _read()
-    total = int(data.get("total_roteiros", 0))
+async def resumo_telemetria(db: SessionDep) -> ResumoTelemetria:
+    total = await total_roteiros(db)
     return {
         "roteiros_gerados": total,
         "conexoes_ativas": len(active_requests),
@@ -30,9 +30,8 @@ async def resumo_telemetria() -> ResumoTelemetria:
 
 
 @router.get("/metrics", response_class=PlainTextResponse, include_in_schema=False)
-async def metrics() -> str:
-    data = _read()
-    total = int(data.get("total_roteiros", 0))
+async def metrics(db: SessionDep) -> str:
+    total = await total_roteiros(db)
     lines = [
         "# HELP guia_roteiros_gerados Total de roteiros persistidos.",
         "# TYPE guia_roteiros_gerados gauge",
