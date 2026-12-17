@@ -48,7 +48,7 @@ export function filterDestinations(destinations, category, query, profileName) {
   });
   return ranked.filter((d) =>
     (category === "todos" || d.tags.includes(category)) &&
-    (!queryValue || normalize([d.cidade, d.uf, ...d.atrativos || [], ...d.gastronomia || []].join(" ")).includes(queryValue))
+    (!queryValue || normalize([d.cidade, d.uf, ...(d.atrativos || []), ...(d.gastronomia || [])].join(" ")).includes(queryValue))
   ).sort((a, b) => b.matching - a.matching);
 }
 

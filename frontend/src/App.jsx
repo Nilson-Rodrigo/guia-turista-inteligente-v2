@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { api, streamGuia } from "./services/api";
 import { getCurrentPosition, haversineKm } from "./services/geolocation";
 import RoteiroForm, { initialForm } from "./components/RoteiroForm";
-import { ArrowDown, ArrowRight, Compass, MapPin, Moon, Sun, ChevronDown, UserRound, LogOut, RefreshCw, Route, Globe2, Navigation, Trash2, ArrowUpRight, AlertCircle, WifiOff, MapPinned, Stamp, CalendarDays, X } from "lucide-react";
+import { ArrowDown, ArrowRight, Compass, MapPin, Moon, Sun, ChevronDown, UserRound, LogOut, RefreshCw, Route, Globe2, Trash2, ArrowUpRight, AlertCircle, WifiOff, MapPinned, Stamp, CalendarDays, X } from "lucide-react";
 import ExploreCatalog, { ProfilePicker } from "./components/ExploreCatalog";
 import { PassportOverview } from "./components/Passport";
 import TripDetails from "./components/TripDetails";
-import { progressFor } from "./services/travel";
+import { passportFor, progressFor } from "./services/travel";
 import { useNetworkStatus } from "./hooks/useNetworkStatus";
 const ROOT = "/api/v1/roteiros";
 export default function App() {
@@ -239,6 +239,8 @@ export default function App() {
     streamController.current?.abort();
     setGuia("");
     setSelected(trip);
+    setRoutes([]);
+    setRouteIndex(0);
     setCost(null);
     setMapa(null);
     const data = await api(ROOT + "/mapa-rota", {
@@ -484,7 +486,7 @@ export default function App() {
             <p>Descubra destinos que combinam com você. Planeje a estrada, viva experiências e registre suas descobertas.</p>
             <div className="hero-actions"><a className="hero-primary" href="#planejar">Planejar minha viagem <ArrowRight size={20}/></a><a className="hero-secondary" href="#explorar">Descobrir destinos <ArrowDown size={18}/></a></div>
           </div><span className="photo-credit">Paisagem ilustrativa inspirada no Nordeste brasileiro</span></section>
-          <div className="quick-summary"><div><Route size={20}/><span><strong>{history.length}</strong> {history.length===1?"roteiro salvo":"roteiros salvos"}</span></div><div><Stamp size={20}/><span><strong>{history.reduce((sum, t) => sum + progressFor(t).visited, 0)}</strong> visitas registradas</span></div><a href="#passaporte">Ver meu passaporte <ArrowUpRight size={17}/></a></div>
+          <div className="quick-summary"><div><Route size={20}/><span><strong>{history.length}</strong> {history.length===1?"roteiro salvo":"roteiros salvos"}</span></div><div><Stamp size={20}/><span><strong>{passportFor(history).experiences}</strong> atrativos marcados</span></div><a href="#passaporte">Ver meu passaporte <ArrowUpRight size={17}/></a></div>
           <RoteiroForm form={form} setForm={setForm} loading={loading} onSubmit={submit} onGPS={gps} sugestoes={destinos}/>
           {suggestions.length > 0 && <section id="sugestoes-gps" className="panel gps-suggestions"><div className="section-head compact"><div><h2>Destinos a mais de 400 km</h2><p>Distâncias em linha reta, calculadas a partir do GPS.</p></div></div><div>{suggestions.map(d=><button className="secondary-button" key={d.cidade+d.uf} onClick={()=>chooseDestination(d)}><MapPin size={17}/>{d.cidade} / {d.uf} · {Math.round(d.distance)} km <ArrowRight size={16}/></button>)}</div></section>}
           {selected && <TripDetails trip={selected} mapa={mapa} cost={cost} routes={routes} routeIndex={routeIndex} onRouteChange={async index => {setRouteIndex(index);try{await applyRoute(routes[index],vehicle);}catch(err){setError(err.message);}}} guia={guia} guideLoading={guideLoading} onGuide={guide} onVisit={visited} visitBusy={visitBusy} onGpx={gpx} onShare={share}/>}
