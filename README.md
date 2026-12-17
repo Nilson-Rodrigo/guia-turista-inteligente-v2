@@ -1,40 +1,52 @@
-# Guia do Turista Inteligente — Atividade 2
+# Guia do Turista Inteligente — versão 2.1
 
-Versão desenvolvida a partir do projeto enviado, com backend FastAPI e frontend React/Vite. Leia este arquivo antes de executar.
+Sistema acadêmico de planejamento de viagens (IFPI — Tecnologia em Análise e Desenvolvimento de Sistemas). Baseado na versão 2 original da equipe, atualizado para a entrega de Tópicos Especiais em Programação: schemas, models, autenticação, autorização, PostgreSQL, testes, documentação e preparação do deploy.
 
-## Requisitos
+**Leia primeiro:** [Plano de implementação](docs/PLANO_IMPLEMENTACAO.md) · [Deploy Guara Cloud](docs/DEPLOY_GUARACLOUD.md) · [Demonstração acadêmica](docs/APRESENTACAO.md) · [Evidências de testes](docs/VALIDACAO.md).
 
-- Python 3.11 ou superior.
-- Node.js 22.12 ou superior (Node 24 recomendado).
-- Internet para instalar dependências e consultar mapas e APIs.
+## Rodar localmente (mais fácil: Docker Compose)
 
-## 1. Backend — primeiro terminal
+Requisitos: Git e Docker Desktop/Engine com Compose. Para desenvolvimento sem contêiner, Python 3.12, Node 24, PostgreSQL 16.
 
-Na pasta extraída:
+Na raiz:
 
 ```bash
-cd backend
-python3 -m venv .venv
+cp backend/.env.example backend/.env
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+No Windows PowerShell: `Copy-Item backend/.env.example backend/.env`. Copie o resultado da geração para `JWT_SECRET` em `backend/.env`. Configure opcionalmente `GOOGLE_CLIENT_ID` e `GEMINI_API_KEY` (não use chaves de terceiros).
+
+```bash
+docker compose up -d --build
+docker compose ps
+docker compose logs -f web
+```
+
+Abra **http://localhost:8001** (React + FastAPI) e **http://localhost:8001/docs** (Swagger UI).
+
+- PostgreSQL 16: serviço `postgres`, volume `pgdata`, healthcheck; dados sobrevivem a `docker compose down`.
+- API: serviço `web`, porta interna 8000, externa 8001, migrações via Alembic antes da inicialização.
+- Não use `docker compose down -v` se deseja preservar os dados: ele remove o volume.
+- Porta 5432 local em uso? Altere a porta à esquerda do mapeamento no Compose; a porta interna 5432 permanece.
+
+## Desenvolvimento sem Docker para a API/frontend
+
+Tenha um servidor PostgreSQL executando, banco `guia`, usuário com permissão de criar tabelas e DSN configurada em `backend/.env`. Pode subir apenas o banco Docker: `docker compose up -d postgres`.
+
+Terminal 1:
+
+```bash
+python -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-cp .env.example .env
-python -m uvicorn app.main:app --reload --port 8001
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -r backend/requirements-dev.txt
+cd backend
+alembic upgrade head
+uvicorn app.main:app --reload --port 8001
 ```
 
-Antes de iniciar, edite `backend/.env`:
-
-```dotenv
-GEMINI_API_KEY=sua_chave
-GEMINI_MODEL=gemini-flash-latest
-GOOGLE_CLIENT_ID=seu_cliente.apps.googleusercontent.com
-CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-```
-
-A chave Gemini fica SOMENTE no backend. Obtenha-a em https://aistudio.google.com/apikey. O nome do modelo é configurável conforme sua conta e disponibilidade.
-
-API: http://localhost:8001/docs. Saúde: `/healthz`, prontidão: `/readyz`, métricas: `/metrics`.
-
-## 2. Frontend — segundo terminal
+Terminal 2:
 
 ```bash
 cd frontend
@@ -43,79 +55,75 @@ cp .env.example .env
 npm run dev
 ```
 
-Abra http://localhost:5173. O backend deve continuar aberto no outro terminal.
+Frontend: http://localhost:5173. Backend: http://localhost:8001/docs. O modo desenvolvimento usa CORS limitado às origens configuradas.
 
-Para Google, coloque em `frontend/.env` o mesmo Client ID do backend:
+## Arquitetura e funcionalidades
 
-```dotenv
-VITE_API_URL=http://localhost:8001
-VITE_GOOGLE_CLIENT_ID=seu_cliente.apps.googleusercontent.com
+- Python/FastAPI, Pydantic, SQLAlchemy assíncrono, Psycopg, PostgreSQL e Alembic.
+- React/Vite com Leaflet, GPS, catálogo de destinos, Open-Meteo, OSRM, cálculo de custos/EV, altimetria, GPX, WhatsApp, Gemini SSE, tema, telemetria e histórico de viagens.
+- Conta local com e-mail e senha, Google opcional, visitante temporário. JWT Bearer assinado (HS256), expiração, hash Argon2id, sessão revogável no banco, renovação de conta autenticada.
+- Roteiros persistidos com relacionamento 1:N com usuários; histórico, detalhes, marcação de visitas e exclusão restritos ao proprietário. Tabelas `usuarios`, `sessoes`, `roteiros` (JSONB para dados variáveis de provedores).
+- No deploy, FastAPI serve também o frontend compilado. Um domínio público HTTPS, banco em rede privada.
+
+## API e documentação
+
+Swagger UI: `/docs`; ReDoc: `/redoc`; OpenAPI JSON: `/openapi.json`.
+
+| Método | Endpoint | Acesso |
+|---|---|---|
+| POST | /api/v1/auth/register | Público; cria conta e token |
+| POST | /api/v1/auth/login | Público; JSON |
+| POST | /api/v1/auth/token | Público; formulário OAuth2 (Swagger) |
+| POST | /api/v1/auth/demo | Público; visitante de 2 h |
+| POST | /api/v1/auth/google | Público; exige Client ID configurado |
+| GET | /api/v1/auth/config | Configuração pública do Google |
+| GET | /api/v1/auth/me | Bearer |
+| POST | /api/v1/auth/refresh_token | Bearer de conta ainda válido; rotaciona token |
+| POST | /api/v1/auth/logout | Bearer; revoga sessão |
+| POST | /api/v1/roteiros/planejar | Bearer; grava antes da resposta |
+| GET | /api/v1/roteiros?offset=0&limit=100 | Bearer; lista própria paginada |
+| GET | /api/v1/roteiros/{id} | Bearer; apenas próprio |
+| PATCH | /api/v1/roteiros/{id}/visitas | Bearer; apenas próprio |
+| DELETE | /api/v1/roteiros/{id} | Bearer; apenas próprio |
+| GET | /api/v1/roteiros/destinos | Bearer |
+| POST | /api/v1/roteiros/custos, /mapa-rota, /altimetria, /stream-guia, /exportar/gpx, /compartilhar | Bearer |
+| GET | /healthz, /readyz, /metrics, /api/v1/telemetria/resumo | Operação; métricas agregadas, sem dados de contas |
+
+No Swagger: execute `POST /register` com nome, e-mail e senha de teste. Clique **Authorize**, informe e-mail em username e a senha; deixe client ID/secret vazios. Ou use o token da resposta via header `Authorization: Bearer <token>` no cliente HTTP. O ID do usuário não é credencial.
+
+O código 401 indica credencial inválida/ausente, 403 indica operação proibida (por exemplo, renovar visitante), 404 é usado também ao consultar um roteiro alheio para não revelar sua existência, 409 conflito, 422 entrada inválida.
+
+## Testes
+
+Na raiz com o ambiente virtual ativo:
+```bash
+python -m pytest -v --cov=backend.app
 ```
+Os testes usam SQLite temporário por padrão. Para validar com o PostgreSQL **descartável** do Testcontainers, mantenha Docker ativo:
+```bash
+TEST_POSTGRES=1 python -m pytest -v --cov=backend.app
+```
+PowerShell: `$env:TEST_POSTGRES="1"; python -m pytest -v --cov=backend.app`.
 
-Crie um cliente OAuth do tipo aplicativo Web no Google Cloud e autorize as origens `http://localhost:5173` e `http://127.0.0.1:5173`. Sem Client ID, use visitante. Sem chave Gemini, o guia informa indisponibilidade; não simula uma resposta de IA.
-
-Reinicie os servidores após editar `.env`.
-
-## Funcionalidades
-
-- Formulário de origem/destino, UF, duração, perfil e parâmetros de combustão/EV.
-- Geocodificação por município e estado; consultas concorrentes de clima/rota.
-- Leaflet com geometria OSRM e rotas alternativas, quando fornecidas.
-- Perfil de elevação Open-Meteo (Copernicus GLO-90) e ajuste didático de consumo.
-- Custos, pedágios informados manualmente e rateio por passageiros.
-- Projeção de paradas com reserva de 18%, calculadas pela distância acumulada da geometria.
-- Gemini com SDK oficial e streaming SSE; cancelamento do streaming ao trocar de viagem.
-- Catálogo local de destinos/atrativos/gastronomia e marcação de visitas.
-- Sugestões pelo GPS para quatro destinos do catálogo acima de 400 km em linha reta.
-- Histórico isolado por usuário, exclusão e persistência JSON atômica com file lock.
-- Visitante de duas horas e Google; alternância sem perder a conta Google salva.
-- Exportação GPX 1.1, link WhatsApp e Google Maps.
-- Tema persistido, status de rede, ErrorBoundary e métricas de latência.
-
-## Limites que precisam ser conhecidos na apresentação
-
-- Os serviços externos são reais, mas esta entrega foi validada com respostas simuladas nos testes. Não foram usadas chaves pessoais para testar Gemini ou login Google ao vivo.
-- Não há garantia de resposta abaixo de 1.000 ms. A latência deve ser medida na rede da apresentação. O tempo de API e o tempo total da operação são mostrados separadamente.
-- O autocomplete usa um catálogo local de oito destinos, não todos os municípios brasileiros. Outros municípios podem ser digitados e geocodificados.
-- As paradas não são postos/eletropostos confirmados; são pontos projetados de autonomia. Confirme a infraestrutura real antes de viajar.
-- Pedágios são fornecidos manualmente. Não existe integração com tarifas rodoviárias atualizadas.
-- O perfil de relevo utiliza até vinte amostras; o ajuste de consumo é uma regra didática, não um modelo físico validado.
-- O compartilhamento prepara um link para o usuário enviar no WhatsApp; não envia mensagens automaticamente.
-- A exportação GPX contém o traçado em latitude/longitude, sem elevações ou catálogo de waypoints.
-- Sessões e circuitos são mantidos em memória; execute com um único worker. Reiniciar o backend exige entrar novamente; viagens Google permanecem no arquivo JSON e voltam após novo login. Visitantes recebem uma identidade nova a cada login.
-- `X-User-Id` segue o contrato didático da atividade. Para produção, substituir por token de sessão secreto e aplicar controles adicionais.
-- O estado `closed` dos circuitos significa que chamadas são permitidas; não constitui uma verificação ativa da disponibilidade.
-
-## Testes e qualidade
-
-Na raiz (mesmo nível das pastas backend e frontend), após instalar dependências Python:
+Também pode definir `TEST_DATABASE_URL` para um banco PostgreSQL de testes exclusivo. **Os testes criam e apagam tabelas: nunca use o banco de produção ou o seu histórico real.** Não é necessário ter Gemini nem Google para rodar os testes. O CI verifica o PostgreSQL, migrações e frontend.
 
 ```bash
-python -m pytest -v
-```
-
-No frontend:
-
-```bash
+cd frontend
+npm ci
 npm test
 npm run lint
 npm run build
 ```
 
-Inclui teste de fluxo da interface com APIs simuladas. Validação desta entrega: 18 testes de backend e 12 de frontend aprovados; build e lint aprovados. O editor não apontou diagnósticos nos arquivos alterados, mas ainda não há type check automatizado configurado. Testes de backend usam `httpx.MockTransport`, sem depender da disponibilidade da internet.
+## Limites e cuidados
 
-## Divisão para apresentação
+- Integrações externas foram preservadas; testes simulam respostas de clima, rota, altimetria e autenticação Google. A publicação deve ser validada ao vivo, com internet e chaves reais.
+- O JSON legado não é lido nem importado automaticamente. O banco novo começa vazio; a base de viagens anterior continua no ZIP original. Para dados reais, planejar migração com confirmação de titularidade — o identificador antigo não era uma credencial segura.
+- Tokens de conta duram 30 min por padrão e podem ser renovados enquanto válidos; visitante expira após 2 h e não renova. Tokens ficam no `sessionStorage` do navegador; evite scripts não confiáveis. O histórico da conta permanece no banco mesmo após sair/reiniciar.
+- Manter uma réplica/worker inicialmente: circuit breakers e deduplicação de requisições continuam em memória.
+- Serviço acadêmico: para uso público contínuo, adicionar rate limiting (principalmente cadastro/login/IA), políticas de privacidade/retenção e limpeza de sessões/visitantes expirados, observabilidade e backups. Não existe recuperação de senha nem verificação de e-mail da conta local. Não exponha credenciais.
+- O catálogo é limitado, Google/Gemini opcionais, paradas são estimativas de autonomia e pedágios informados manualmente. Sem chave Gemini, há mensagem explícita de indisponibilidade. Não há garantia de latência nem confirmação de infraestrutura de viagem.
 
-1. Frontend: `App.jsx`, `RoteiroForm.jsx`, `MapaRota.jsx`, `services/api.js`, `geolocation.js`, CSS, login e sessão.
-2. Backend: `main.py`, `/planejar`, `core/dependencies.py`, concorrência e circuit breakers.
-3. Dados: schemas, `custos_service.py`, `postos_service.py`, `altimetria_service.py` e `storage_service.py` (JSON em `backend/static/data/`).
-4. Streaming/QA: `gemini_service.py`, SSE, `gpx_service.py`, métricas e `test_roteiros.py`.
+## Git
 
-Cada aluno deve estudar e conseguir defender o código que apresenta. Este ZIP não inclui `.venv`, `node_modules`, chaves ou dados pessoais.
-
-## Pendências para a entrega final
-
-- Integrar um catálogo real de postos e eletropostos ao mapa; as paradas atuais são projeções de autonomia.
-- Configurar um type checker automatizado para Python e JavaScript/React.
-- Repetir o teste manual com os processos atualizados nas portas 8001 e 5173; durante esta validação elas já estavam ocupadas, então foram usadas portas alternativas.
-- Definir a divisão da demonstração individual entre os integrantes da equipe.
+Este ZIP foi fornecido sem a pasta `.git`. A entrega inclui um histórico reconstruído com baseline e commits incrementais Conventional Commits (`docs`, `feat`, `fix`, `test`, `build`). Para manter o histórico real da equipe, use os patches de implementação fornecidos no ZIP externo conforme [instruções de integração](docs/DEPLOY_GUARACLOUD.md). Não force push sobre a main.
