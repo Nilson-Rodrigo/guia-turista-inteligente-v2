@@ -4,37 +4,11 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from backend.app.main import app
-from backend.app.services import storage_service as storage
 from backend.app.core.circuit_breaker import providers_breakers, CircuitBreaker
-from backend.app.core.session import sessions
 from backend.app.services.altimetria_service import calcular_perfil
 from backend.app.services.custos_service import calcular_custos
 from backend.app.schemas.viagem_avancada import CustosRequest
 
-@pytest.fixture
-def client(tmp_path,monkeypatch):
-    sessions.clear()
-    for b in providers_breakers.values(): b.record_success()
-    monkeypatch.setattr(storage,'DATA_FILE',tmp_path/'viagens.json')
-    from backend.app.core.config import get_settings
-    monkeypatch.setattr(get_settings(),'gemini_api_key','')
-    def provider(req):
-        if 'geocoding' in str(req.url):
-            city=req.url.params['name']
-            return httpx.Response(200,json={'results':[{'name':city,'admin1':'Pernambuco' if city=='Recife' else 'Bahia','latitude':-8,'longitude':-35}]})
-        if 'forecast' in str(req.url): return httpx.Response(200,json={'current':{'temperature_2m':28,'relative_humidity_2m':70,'wind_speed_10m':12}})
-        if 'elevation' in str(req.url): return httpx.Response(200,json={'elevation':[100,200]})
-        return httpx.Response(200,json={'routes':[{'distance':800000,'duration':36000,'geometry':{'coordinates':[[-35,-8],[-38,-13]]}}]})
-    with TestClient(app) as c:
-        original=app.state.http_client
-        mocked=httpx.AsyncClient(transport=httpx.MockTransport(provider))
-        app.state.http_client=mocked
-        yield c
-        asyncio.run(mocked.aclose())
-        app.state.http_client=original
-
-@pytest.fixture
-def headers(client):return {'X-User-Id':client.post('/api/v1/auth/demo').json()['usuario']['id']}
 DATA={'origem_cidade':'Recife','origem_uf':'pe','destino_cidade':'Salvador','destino_uf':'ba'}
 def test_health(client):assert client.get('/healthz').json()=={'status':'ok'}
 def test_requires_session(client):assert client.post('/api/v1/roteiros/planejar',json=DATA).status_code==401
@@ -53,7 +27,7 @@ def test_history_isolation_delete(client,headers):
     trip=r.json();assert trip['origem']=='Recife - PE'
     assert 'X-Process-Time' in r.headers
     assert client.get('/api/v1/roteiros',headers=headers).json()[0]['id']==trip['id']
-    other={'X-User-Id':client.post('/api/v1/auth/demo').json()['usuario']['id']}
+    other={'Authorization':'Bearer '+client.post('/api/v1/auth/demo').json()['access_token']}
     assert client.get('/api/v1/roteiros',headers=other).json()==[]
     assert client.delete('/api/v1/roteiros/'+trip['id'],headers=other).status_code==404
     assert client.delete('/api/v1/roteiros/'+trip['id'],headers=headers).status_code==204
@@ -90,11 +64,26 @@ def test_duplicate(client,headers):
     from backend.app.core.concurrency import active_requests
     from backend.app.schemas.roteiros import RoteiroRequest
     import hashlib
-    key=hashlib.sha256(f"{headers['X-User-Id']}:{RoteiroRequest(**DATA).model_dump_json()}".encode()).hexdigest();active_requests.add(key)
+    user_id=client.get('/api/v1/auth/me',headers=headers).json()['id']
+    key=hashlib.sha256(f"{user_id}:{RoteiroRequest(**DATA).model_dump_json()}".encode()).hexdigest();active_requests.add(key)
     try:assert client.post('/api/v1/roteiros/planejar',headers=headers,json=DATA).status_code==409
     finally:active_requests.discard(key)
 
-def test_concurrent_storage(tmp_path,monkeypatch):
-    monkeypatch.setattr(storage,'DATA_FILE',tmp_path/'concurrent.json')
-    async def run():await asyncio.gather(*(storage.salvar_roteiro('u',{'id':str(i)}) for i in range(20)))
-    asyncio.run(run());assert len(json.loads(storage.DATA_FILE.read_text())['usuarios']['u']['roteiros'])==20
+def test_persisted_visits_and_pagination(client, headers):
+    first = client.post('/api/v1/roteiros/planejar', json=DATA, headers=headers).json()
+    second = client.post('/api/v1/roteiros/planejar', json=DATA, headers=headers).json()
+    assert first["id"] != second["id"]
+    assert len(client.get('/api/v1/roteiros?limit=1', headers=headers).json()) == 1
+    assert client.get('/api/v1/roteiros?limit=0', headers=headers).status_code == 422
+    path = '/api/v1/roteiros/' + first["id"]
+    assert client.get(path, headers=headers).json()["id"] == first["id"]
+    assert client.patch(path+'/visitas', headers=headers, json={"visitas":["0"]}).status_code == 200
+    assert client.get(path, headers=headers).json()["visitas"] == ["0"]
+
+
+def test_compartilhamento_e_validacao_geometria(client, headers):
+    r = client.post('/api/v1/roteiros/compartilhar', headers=headers, json={'roteiro':{'origem':'Recife','destino':'Salvador'}})
+    assert r.status_code == 200 and r.json()['link'].startswith('https://wa.me/')
+    assert client.post('/api/v1/roteiros/exportar/gpx', headers=headers, json={'geometria':[[180, 91]]}).status_code == 422
+    assert client.post('/api/v1/roteiros/altimetria', headers=headers, json={'geometria':[[0, 0],[1, 1]]}).status_code == 200
+    assert client.get('/metrics').headers['content-type'].startswith('text/plain')

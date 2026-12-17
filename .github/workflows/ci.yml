@@ -1,0 +1,50 @@
+name: Testes do Guia do Turista
+on:
+  push:
+  pull_request:
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: guia_test
+          POSTGRES_PASSWORD: guia_test
+          POSTGRES_DB: guia_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U guia_test -d guia_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://guia_test:guia_test@localhost:5432/guia_test
+      TEST_DATABASE_URL: postgresql+psycopg://guia_test:guia_test@localhost:5432/guia_test
+      JWT_SECRET: somente-ci-banco-descartavel-nao-usar-em-producao
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/requirements-dev.txt
+      - working-directory: backend
+        run: |
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
+          alembic upgrade head
+      - run: python -m pytest -v --cov=backend.app
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - run: npm run build

@@ -5,7 +5,7 @@ import asyncio
 import hashlib
 
 import httpx
-from fastapi import Depends, APIRouter, BackgroundTasks, HTTPException, Query, Request, status
+from fastapi import Depends, APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from fastapi.responses import Response
 
@@ -33,8 +33,8 @@ router = APIRouter(dependencies=[Depends(obter_usuario)], prefix="/api/v1/roteir
 
 
 @router.post("/compartilhar", response_model=CompartilharResponse, summary="Cria link de compartilhamento")
-async def compartilhar(payload: CompartilharRequest, background_tasks: BackgroundTasks):
-    return {"canal": payload.canal, "link": criar_link_compartilhamento(payload.roteiro, payload.canal)}
+async def compartilhar(payload: CompartilharRequest):
+    return {"canal": payload.canal, "link": criar_link_compartilhamento(payload.roteiro.model_dump(), payload.canal)}
 
 
 @router.post("/exportar/gpx", summary="Exporta a geometria como GPX 1.1", responses={200: {"content": {"application/gpx+xml": {}}}})

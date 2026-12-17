@@ -1,5 +1,5 @@
 """Models persistidos no PostgreSQL."""
-from datetime import datetime, timezone
+from datetime import datetime
 from uuid import uuid4
 
 from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, Text, func
@@ -9,10 +9,6 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 def novo_id() -> str:
     return uuid4().hex
-
-
-def agora() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 class Base(DeclarativeBase):

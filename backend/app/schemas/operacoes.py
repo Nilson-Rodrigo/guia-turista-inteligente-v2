@@ -21,9 +21,14 @@ class VisitasRequest(BaseModel):
     visitas: list[Annotated[str, Field(max_length=100)]] = Field(max_length=1000)
 
 
+class RoteiroCompartilhado(BaseModel):
+    origem: str = Field(default="Origem", max_length=100)
+    destino: str = Field(default="Destino", max_length=100)
+
+
 class CompartilharRequest(BaseModel):
     canal: Literal["whatsapp"] = "whatsapp"
-    roteiro: dict = Field(default_factory=dict)
+    roteiro: RoteiroCompartilhado = Field(default_factory=RoteiroCompartilhado)
 
 
 class CompartilharResponse(BaseModel):
