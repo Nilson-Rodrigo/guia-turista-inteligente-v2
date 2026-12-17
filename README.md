@@ -127,3 +127,9 @@ npm run build
 ## Git
 
 Este ZIP foi fornecido sem a pasta `.git`. O arquivo JSON legado foi omitido também do histórico reconstruído (a entrada original permanece intacta). A entrega inclui um histórico reconstruído com baseline e commits incrementais Conventional Commits (`docs`, `feat`, `fix`, `test`, `build`). Para manter o histórico real da equipe, use os patches de implementação fornecidos no ZIP externo conforme [instruções de integração](docs/DEPLOY_GUARACLOUD.md). Não force push sobre a main.
+
+## Experiência de turismo 2.2
+A interface foi reorganizada em descoberta personalizada, planejamento rodoviário,
+detalhes do roteiro e passaporte de experiências. Consulte
+[Redesign do frontend e pesquisa de referências](docs/REDESIGN_FRONTEND.md)
+para conhecer as regras de progresso, decisões visuais e os resultados de testes.
